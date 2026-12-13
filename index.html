@@ -76,6 +76,7 @@
       <button id="btnUndo">Undo</button>
       <button id="btnFlip">Flip board</button>
       <button id="btnResign">Resign</button>
+      <button id="btnReview" hidden>Review game</button>
     </div>
     <label>Play as
       <select id="side">
@@ -83,24 +84,17 @@
         <option value="black">Black</option>
       </select>
     </label>
-    <label>Time control
-      <select id="tc">
-        <option value="infinite">Infinite (45s per move)</option>
-        <option value="classical" selected>Classical (30s per move)</option>
-        <option value="rapid">Rapid (15s per move)</option>
-        <option value="bullet">Bullet (1s per move)</option>
-        <option value="hyper">Hyper (1ms per move)</option>
-      </select>
-    </label>
     <label>Strength
       <select id="level">
-        <option value="max" selected>Max (full depth)</option>
-        <option value="strong">Strong</option>
-        <option value="medium">Medium (depth 14)</option>
-        <option value="easy">Easy (depth 3)</option>
+        <option value="easy">Easy (0.25s per move, depth 3)</option>
+        <option value="medium">Medium (1s per move)</option>
+        <option value="hard">Hard (15s per move)</option>
+        <option value="max" selected>Max (30s per move)</option>
+        <option value="hyper">Hyper (1 min per move)</option>
       </select>
     </label>
     <div id="moves"></div>
+    <div id="review"></div>
     <div style="font-size:11px;color:var(--muted)">Eval bar and numbers are from White's side: positive favors White, negative favors Black. Rules: checkmate, stalemate, insufficient material, automatic fivefold repetition and 75-move draw, claimable threefold repetition and 50-move draw, castling, en passant, promotion.</div>
   </div>
 </div>
@@ -877,7 +871,7 @@ function perft(p,d){
 <script>
 (function(){
 const ENGINE_SRC=document.getElementById('engine-src').textContent;
-const Eng=new Function(ENGINE_SRC+'\nreturn {Position,think,START_FEN,MATE,MATE_BOUND,WHITE,BLACK};')();
+const Eng=new Function(ENGINE_SRC+'\nreturn {Position,think,START_FEN,MATE,MATE_BOUND,WHITE,BLACK,bookMove};')();
 const WASM_B64=document.getElementById('wasm-b64').textContent.trim();
 const WASM_PRE='const WASM_B64="'+WASM_B64+'";';
 // Worker code: opening book in JS, search in WebAssembly, JS search if WebAssembly fails to load.
@@ -895,18 +889,17 @@ async function wasmInit(){
 self.onmessage=async function(e){
   const d=e.data;
   const q=new Position(); q.setFen(START_FEN); for(const m of d.moves) q.make(m);
-  const bm=bookMove(q);
+  const bm=d.nobook?0:bookMove(q);
   if(bm){ self.postMessage({move:bm,score:0,depth:0,nodes:0,book:true}); return; }
   const X=await wasmInit();
-  if(!X){ self.postMessage(think(q,d.time,d.maxDepth)); return; }
+  if(!X){ self.postMessage(think(q,d.time,d.maxDepth,{book:!d.nobook})); return; }
   X.reset(); for(const m of d.moves) X.push_move(m);
   const move=X.think(d.time,d.maxDepth);
   self.postMessage({move:move, score:X.get_score(), depth:X.get_depth(), nodes:X.get_nodes()});
 };`;
 
-// Time control sets the per-move time budget; strength sets the maximum search depth.
-const TC={infinite:45000,classical:30000,rapid:15000,bullet:1000,hyper:1};
-const LEVELS={max:{depth:20},strong:{depth:64},medium:{depth:14},easy:{depth:3}};
+// Each strength level sets the per-move time budget and the maximum search depth.
+const LEVELS={easy:{time:250,depth:3},medium:{time:1000,depth:14},hard:{time:15000,depth:64},max:{time:30000,depth:20},hyper:{time:60000,depth:64}};
 const FILES='abcdefgh';
 const LET=['','','N','B','R','Q','K'];
 const WG=['','♙','♘','♗','♖','♕','♔'];
@@ -919,7 +912,7 @@ const evalFill=$('evalfill'), evalTop=$('evalnum'), evalBot=$('evalnum2');
 
 let pos, moves, san, selected, thinking, gameOver, lastMove, evalCp=0, evalMate=0, evalInfo='';
 let humanSide=Eng.WHITE, engineSide=Eng.BLACK, flipped=false, gameId=0;
-let level='max', tc='classical', mateNote='', mateNoteAt=-1;
+let level='max', mateNote='', mateNoteAt=-1;
 let worker=null, workerFailed=false;
 
 function sqName(s){ return FILES[s&7]+(1+(s>>3)); }
@@ -1039,7 +1032,7 @@ function playHuman(m){
 function localSearch(p){
   const q=new Eng.Position(); q.setFen(Eng.START_FEN);
   for(const m of p.moves) q.make(m);
-  return Eng.think(q,p.time,p.maxDepth);
+  return Eng.think(q,p.time,p.maxDepth,{book:!p.nobook});
 }
 function search(p){
   return new Promise(resolve=>{
@@ -1058,10 +1051,119 @@ function search(p){
   });
 }
 
+// ---------- Game review ----------
+// Each position in the game is searched once (fixed time, no book). A move's loss is measured
+// as the search score before the move minus the score after it, from the mover's point of view.
+const REVIEW_MS=300, REVIEW_DEPTH=14;
+const TIERS={
+  brilliant:{label:'Brilliant',sym:'!!',color:'#1baca6'},
+  great:{label:'Great',sym:'!',color:'#5c8bb0'},
+  best:{label:'Best',sym:'★',color:'#96bc4b'},
+  excellent:{label:'Excellent',sym:'👍',color:'#a3c25a'},
+  good:{label:'Good',sym:'✓',color:'#9aa5a0'},
+  book:{label:'Book',sym:'📖',color:'#a88865'},
+  inaccuracy:{label:'Inaccuracy',sym:'?!',color:'#f7c631'},
+  mistake:{label:'Mistake',sym:'?',color:'#ffa459'},
+  miss:{label:'Miss',sym:'✖',color:'#ff7769'},
+  blunder:{label:'Blunder',sym:'??',color:'#ca3431'},
+  legendary:{label:'Legendary',sym:'!!!',color:'#8e44ad'}
+};
+const PIECE_VAL=[0,100,320,330,500,900,0];
+function positionAfterMoves(mv,k){
+  const p=new Eng.Position(); p.setFen(Eng.START_FEN);
+  for(let i=0;i<k;i++) p.make(mv[i]);
+  return p;
+}
+function materialWhite(p){
+  let s=0;
+  for(let sq=0;sq<64;sq++){ const v=p.board[sq]; if(!v) continue; const val=PIECE_VAL[Math.abs(v)]; s+= v>0?val:-val; }
+  return s;
+}
+// A: analysis data for the whole game. Returns one tier key for move i.
+function classifyMove(i,A){
+  const s=A.side[i], sign=s===Eng.WHITE?1:-1;
+  const matFor=k=>sign*A.matW[k];
+  const Si=A.score[i], Sn=A.score[i+1];
+  const cpl=Math.max(0,Si+Sn);
+  const played=A.mv[i];
+  const isBest=played===A.best[i] || cpl<=10;
+  const ourBefore=Si, ourAfter=-Sn;
+  const prev=i>0?A.cls[i-1]:null;
+  const oppBlunder=prev==='blunder';
+  const matBefore=matFor(i), matMoved=matFor(i+1), matReply=matFor(Math.min(i+2,A.n));
+  const mateAgainstUs=ourAfter<=-Eng.MATE_BOUND && ourBefore>-Eng.MATE_BOUND;
+  // Blunder: hangs mate, or drops material directly at a large loss.
+  if(mateAgainstUs || (cpl>=300 && matReply-matBefore<=-200)) return 'blunder';
+  // Miss: the opponent blundered and we ignored a big gain that was there.
+  if(oppBlunder && ourBefore>=200 && cpl>=100) return 'miss';
+  // Mistake: large loss, usually indirect (loose material or a lost advantage).
+  if(cpl>=200) return 'mistake';
+  // Inaccuracy: smaller loss, or a trade that makes winning harder.
+  if(cpl>=100) return 'inaccuracy';
+  // Brilliant: gives up material, but the best defence leaves us winning, drawing from lost, or mating.
+  const sacrifice=matMoved-matBefore<=-250;
+  if(sacrifice && isBest && ((ourAfter>=150 && ourBefore<100) || (ourBefore<-150 && ourAfter>-50) || ourAfter>=Eng.MATE_BOUND)){
+    return prev==='brilliant' ? 'legendary' : 'brilliant';
+  }
+  if(A.book[i] && A.book[i]===played) return 'book';
+  // Great: the best move that wins the material the opponent just blundered (not a mate).
+  if(oppBlunder && isBest && matMoved-matBefore>=200 && ourAfter<Eng.MATE_BOUND) return 'great';
+  if(isBest) return 'best';
+  if(cpl<=30) return 'excellent';
+  return 'good';
+}
+async function reviewGame(){
+  const el=$('review'); const mv=moves.slice(); const n=mv.length;
+  if(!n) return;
+  $('btnReview').disabled=true;
+  const A={n, mv, score:[], best:[], matW:[], side:[], book:[], cls:[]};
+  try{
+    for(let k=0;k<=n;k++){
+      el.innerHTML='<div style="font-size:13px;color:var(--muted)">Analyzing position '+(k+1)+' of '+(n+1)+'…</div>';
+      const p=positionAfterMoves(mv,k);
+      A.side.push(p.side); A.matW.push(materialWhite(p));
+      A.book.push(Eng.bookMove(p)||0);
+      if(p.legalMoves().length===0){
+        A.score.push(p.inCheck(p.side)?-Eng.MATE:0); A.best.push(0);
+      } else {
+        const r=await search({moves:mv.slice(0,k), time:REVIEW_MS, maxDepth:REVIEW_DEPTH, nobook:true});
+        A.score.push(r.score); A.best.push(r.move);
+      }
+    }
+  } finally { $('btnReview').disabled=false; }
+  for(let i=0;i<n;i++) A.cls.push(classifyMove(i,A));
+  showReview(A);
+}
+function showReview(A){
+  const el=$('review'); const n=A.n;
+  const names=['White','Black'];
+  const tally=[{},{}];
+  let rows='';
+  for(let i=0;i<n;i++){
+    const c=A.cls[i], t=TIERS[c], w=A.side[i];
+    tally[w][c]=(tally[w][c]||0)+1;
+    rows+='<div style="display:flex;gap:8px;align-items:center;padding:3px 0;font-size:14px">'
+      +'<span style="width:44px;color:var(--muted)">'+(Math.floor(i/2)+1)+(i%2===0?'.':'…')+'</span>'
+      +'<span style="width:72px">'+(san[i]||'')+'</span>'
+      +'<span style="background:'+t.color+';color:#fff;border-radius:4px;padding:1px 7px;font-weight:700;font-size:12px">'+t.sym+' '+t.label+'</span>'
+      +'</div>';
+  }
+  let sum='';
+  for(let w=0;w<2;w++){
+    const parts=[];
+    for(const key of Object.keys(TIERS)){
+      const c=tally[w][key];
+      if(c) parts.push('<span style="background:'+TIERS[key].color+';color:#fff;border-radius:4px;padding:1px 6px;font-size:12px">'+TIERS[key].sym+' '+TIERS[key].label+' '+c+'</span>');
+    }
+    sum+='<div style="margin:4px 0"><b>'+names[w]+'</b> '+(parts.join(' ')||'no moves')+'</div>';
+  }
+  el.innerHTML='<div style="font-weight:700;margin:8px 0 4px">Game review</div>'+sum+'<div style="margin-top:8px">'+rows+'</div>';
+}
+
 function engineTurn(){
   thinking=true; render();
   const gid=gameId, lv=LEVELS[level];
-  search({moves:moves.slice(), time:TC[tc], maxDepth:lv.depth}).then(res=>{
+  search({moves:moves.slice(), time:lv.time, maxDepth:lv.depth}).then(res=>{
     if(gid!==gameId) return;
     thinking=false;
     const reason=drawReason();
@@ -1177,6 +1279,8 @@ function render(){
 
   $('btnUndo').disabled = thinking || !moves.length;
   $('btnResign').disabled = !!gameOver || thinking;
+  $('btnReview').hidden = !gameOver;
+  if(!gameOver) $('review').innerHTML='';
 }
 
 boardEl.addEventListener('click',e=>{
@@ -1200,7 +1304,7 @@ $('btnResign').addEventListener('click',()=>{
   render();
 });
 $('level').addEventListener('change',e=>{ level=e.target.value; });
-$('tc').addEventListener('change',e=>{ tc=e.target.value; });
+$('btnReview').addEventListener('click',()=>reviewGame());
 
 newGame();
 })();
