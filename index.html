@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SquareKnight</title>
+<style>
+  :root{--bg:#1b1d23;--panel:#24272f;--text:#e8e8ea;--muted:#9aa0aa}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:16px}
+  .wrap{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;align-items:flex-start;max-width:1100px;width:100%}
+  h1{margin:0 0 4px;font-size:22px;letter-spacing:.5px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:12px}
+  .boardrow{display:flex;gap:10px;align-items:stretch}
+  #evalbar{position:relative;width:26px;min-height:100%;border-radius:4px;overflow:hidden;background:#111;box-shadow:0 0 0 1px #0006}
+  #evalfill{position:absolute;left:0;right:0;bottom:0;height:50%;background:#f2f2f2;transition:height .4s ease}
+  #evalnum{position:absolute;left:0;right:0;font-size:11px;font-weight:700;text-align:center;padding:3px 0;z-index:2;color:#111}
+  #evalnum2{position:absolute;left:0;right:0;font-size:11px;font-weight:700;text-align:center;padding:3px 0;z-index:2;color:#111}
+  #evalnum.top,#evalnum2.bot{top:auto}
+  #evalnum{top:0}
+  #evalnum2{bottom:0}
+  #board{width:min(calc(92vw - 40px),540px);aspect-ratio:1/1;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border-radius:6px;overflow:hidden;box-shadow:0 12px 32px #0009;user-select:none}
+  .sq{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;line-height:1;font-size:min(10.5vw,60px)}
+  .light{background:#eeeed2}
+  .dark{background:#769656}
+  .sq.last::after,.sq.sel::after{content:'';position:absolute;inset:0;pointer-events:none}
+  .sq.last::after{background:rgba(255,215,0,.38)}
+  .sq.sel::after{background:rgba(20,90,40,.45)}
+  .sq.dot::before{content:'';position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(0,0,0,.28);z-index:1}
+  .sq.cap::before{content:'';position:absolute;inset:6%;border-radius:50%;border:6px solid rgba(0,0,0,.28);z-index:1}
+  .sq.check{background:radial-gradient(circle,#ff5b5b 0%,#d00000 50%,transparent 80%)}
+  .p{position:relative;z-index:2}
+  .p.w{color:#fff;text-shadow:0 0 2px #000,1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+  .p.b{color:#111;text-shadow:0 0 2px #fff}
+  .c{position:absolute;font-size:11px;font-weight:700;z-index:2}
+  .c.r{left:4px;top:3px}
+  .c.f{right:4px;bottom:2px}
+  .light .c{color:#769656}
+  .dark .c{color:#eeeed2}
+  #panel{background:var(--panel);border-radius:10px;padding:16px;width:min(92vw,300px);display:flex;flex-direction:column;gap:10px}
+  #status{font-weight:600;font-size:15px;min-height:22px}
+  #eval{color:var(--muted);font-size:12px;min-height:16px}
+  .row{display:flex;flex-wrap:wrap;gap:6px}
+  button,select{background:#343844;color:var(--text);border:1px solid #454a57;border-radius:6px;padding:7px 10px;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){background:#3d4250}
+  button:disabled{opacity:.4;cursor:default}
+  #btnClaim{background:#7a5b1f;border-color:#9a7430;width:100%}
+  #moves{background:#1b1d23;border-radius:6px;height:240px;overflow-y:auto;padding:8px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+  #moves .n{color:var(--muted);display:inline-block;width:32px}
+  #moves>div{padding:2px 0}
+  label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+  #promo{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:10}
+  #promo[hidden]{display:none}
+  #promoBox{background:var(--panel);padding:18px;border-radius:10px;display:flex;gap:10px;flex-direction:column;align-items:center}
+  #promoBox div{display:flex;gap:10px}
+  #promoBox button{font-size:34px;padding:6px 14px}
+  #btnClaim[hidden]{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>SquareKnight</h1>
+    <div class="sub" id="sub">You play White · SquareKnight plays Black</div>
+    <div class="boardrow">
+      <div id="evalbar"><div id="evalfill"></div><div id="evalnum" class="top"></div><div id="evalnum2" class="bot"></div></div>
+      <div id="board"></div>
+    </div>
+  </div>
+  <div id="panel">
+    <div id="status"></div>
+    <div id="eval"></div>
+    <button id="btnClaim" hidden></button>
+    <div class="row">
+      <button id="btnNew">New game</button>
+      <button id="btnUndo">Undo</button>
+      <button id="btnFlip">Flip board</button>
+      <button id="btnResign">Resign</button>
+    </div>
+    <label>Play as
+      <select id="side">
+        <option value="white" selected>White</option>
+        <option value="black">Black</option>
+      </select>
+    </label>
+    <label>Time control
+      <select id="tc">
+        <option value="infinite">Infinite (45s per move)</option>
+        <option value="classical" selected>Classical (30s per move)</option>
+        <option value="rapid">Rapid (15s per move)</option>
+        <option value="bullet">Bullet (1s per move)</option>
+        <option value="hyper">Hyper (1ms per move)</option>
+      </select>
+    </label>
+    <label>Strength
+      <select id="level">
+        <option value="max" selected>Max (full depth)</option>
+        <option value="strong">Strong</option>
+        <option value="medium">Medium (depth 14)</option>
+        <option value="easy">Easy (depth 3)</option>
+      </select>
+    </label>
+    <div id="moves"></div>
+    <div style="font-size:11px;color:var(--muted)">Eval bar and numbers are from White's side: positive favors White, negative favors Black. Rules: checkmate, stalemate, insufficient material, automatic fivefold repetition and 75-move draw, claimable threefold repetition and 50-move draw, castling, en passant, promotion.</div>
+  </div>
+</div>
+<div id="promo" hidden><div id="promoBox"><div id="promoBtns"></div><div style="color:var(--muted);font-size:13px">Choose a promotion piece</div></div></div>
+
+<!-- ENGINE SOURCE: pure logic, no DOM. Used on the main thread and inside the Web Worker. -->
+<script id="engine-src" type="text/plain">
+const WHITE=0, BLACK=1;
+const PAWN=1, KNIGHT=2, BISHOP=3, ROOK=4, QUEEN=5, KING=6;
+const START_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const MATE=100000, INF=1000000, MATE_BOUND=MATE-1000, MAXPLY=256;
+const EXACT=0, LOWER=1, UPPER=2;
+const TT_BITS=20, TT_SIZE=1<<TT_BITS, TT_MASK=TT_SIZE-1;
+const TT_LO=new Int32Array(TT_SIZE), TT_HI=new Int32Array(TT_SIZE), TT_M=new Int32Array(TT_SIZE), TT_S=new Int32Array(TT_SIZE), TT_D=new Int8Array(TT_SIZE), TT_F=new Int8Array(TT_SIZE);
+const KILL0=new Int32Array(MAXPLY), KILL1=new Int32Array(MAXPLY), HIST=new Int32Array(64*64);
+let nodes=0, deadline=0, stopFlag=false, rootBest=0;
+
+// ---------- Zobrist keys (deterministic) ----------
+let seed=0x2545F491;
+function rnd26(){ seed^=seed<<13; seed^=seed>>>17; seed^=seed<<5; return (seed>>>0)&0x3FFFFFF; }
+const ZL=new Int32Array(793), ZH=new Int32Array(793);
+for(let i=0;i<793;i++){ ZL[i]=rnd26(); ZH[i]=rnd26(); }
+
+// ---------- Geometry ----------
+const DR=[1,-1,0,0,1,1,-1,-1], DF=[0,0,1,-1,1,-1,1,-1];
+const KNO=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+const KN=[], KG=[], RAYS=[];
+for(let sq=0;sq<64;sq++){
+  const r=sq>>3, f=sq&7;
+  KN[sq]=[]; RAYS[sq]=[];
+  for(const [dr,df] of KNO){ const rr=r+dr, ff=f+df; if(rr>=0&&rr<8&&ff>=0&&ff<8) KN[sq].push(rr*8+ff); }
+  for(let d=0;d<8;d++){
+    const ray=[]; let rr=r+DR[d], ff=f+DF[d];
+    while(rr>=0&&rr<8&&ff>=0&&ff<8){ ray.push(rr*8+ff); rr+=DR[d]; ff+=DF[d]; }
+    RAYS[sq][d]=ray;
+  }
+  KG[sq]=RAYS[sq].filter(x=>x.length>0).map(x=>x[0]);
+}
+const CASTLE_MASK=new Int8Array(64).fill(15);
+CASTLE_MASK[0]=13; CASTLE_MASK[4]=12; CASTLE_MASK[7]=14;
+CASTLE_MASK[56]=7; CASTLE_MASK[60]=3; CASTLE_MASK[63]=11;
+function castleRooks(to){
+  if(to===6) return [7,5];
+  if(to===2) return [0,3];
+  if(to===62) return [63,61];
+  return [56,59];
+}
+
+// ---------- Position ----------
+class Position{
+  constructor(){
+    this.board=new Int8Array(64);
+    this.side=WHITE; this.cr=15; this.ep=-1; this.hm=0;
+    this.kings=[4,60]; this.undo=[]; this.keys=[];
+    this.hLo=0; this.hHi=0;
+  }
+  setFen(fen){
+    const parts=fen.trim().split(/\s+/);
+    this.board.fill(0);
+    const rows=parts[0].split('/');
+    const map={p:PAWN,n:KNIGHT,b:BISHOP,r:ROOK,q:QUEEN,k:KING};
+    for(let r=0;r<8;r++){
+      let f=0;
+      for(const ch of rows[7-r]){
+        if(ch>='1'&&ch<='8'){ f+=ch.charCodeAt(0)-48; continue; }
+        const t=map[ch.toLowerCase()];
+        const white=ch===ch.toUpperCase();
+        const sq=r*8+f;
+        this.board[sq]=white?t:-t;
+        if(t===KING) this.kings[white?0:1]=sq;
+        f++;
+      }
+    }
+    this.side=parts[1]==='b'?BLACK:WHITE;
+    const c=parts[2]||'-';
+    this.cr=(c.includes('K')?1:0)|(c.includes('Q')?2:0)|(c.includes('k')?4:0)|(c.includes('q')?8:0);
+    const e=parts[3]||'-';
+    this.ep = e==='-' ? -1 : (e.charCodeAt(0)-97)+(e.charCodeAt(1)-49)*8;
+    this.hm=parseInt(parts[4]||'0',10)||0;
+    this.undo=[]; this.keys=[];
+    this.computeKey();
+    this.keys.push(this.key());
+  }
+  key(){ return this.hHi*67108864+this.hLo; }
+  tog(sq,v){ const i=(v>0?v-1:5-v)*64+sq; this.hLo^=ZL[i]; this.hHi^=ZH[i]; }
+  xorCr(c){ const i=768+c; this.hLo^=ZL[i]; this.hHi^=ZH[i]; }
+  xorEp(sq){ const i=784+(sq&7); this.hLo^=ZL[i]; this.hHi^=ZH[i]; }
+  computeKey(){
+    this.hLo=0; this.hHi=0;
+    for(let sq=0;sq<64;sq++) if(this.board[sq]) this.tog(sq,this.board[sq]);
+    this.xorCr(this.cr);
+    if(this.ep>=0) this.xorEp(this.ep);
+    if(this.side===BLACK){ this.hLo^=ZL[792]; this.hHi^=ZH[792]; }
+  }
+  isAttacked(sq,by){
+    const b=this.board, s=by===WHITE?1:-1, r=sq>>3, f=sq&7;
+    const pr=r-s;
+    if(pr>=0&&pr<8){
+      if(f>0 && b[pr*8+f-1]===s*PAWN) return true;
+      if(f<7 && b[pr*8+f+1]===s*PAWN) return true;
+    }
+    for(const t of KN[sq]) if(b[t]===s*KNIGHT) return true;
+    for(const t of KG[sq]) if(b[t]===s*KING) return true;
+    for(let d=0;d<8;d++){
+      for(const t of RAYS[sq][d]){
+        const v=b[t];
+        if(v===0) continue;
+        if(v===s*QUEEN || (d<4 ? v===s*ROOK : v===s*BISHOP)) return true;
+        break;
+      }
+    }
+    return false;
+  }
+  inCheck(side){ return this.isAttacked(this.kings[side], side^1); }
+  gen(captures){
+    const b=this.board, white=this.side===WHITE, out=[];
+    for(let sq=0;sq<64;sq++){
+      const v=b[sq];
+      if(v===0 || (v>0)!==white) continue;
+      const t=v>0?v:-v, r=sq>>3, f=sq&7;
+      if(t===PAWN){
+        const dir=white?8:-8, startR=white?1:6, promoR=white?7:0;
+        const one=sq+dir;
+        if(one>=0&&one<64&&b[one]===0){
+          if((one>>3)===promoR) this.pushPromo(out,sq,one);
+          else if(!captures){
+            out.push(sq|(one<<6));
+            if(r===startR && b[one+dir]===0) out.push(sq|((one+dir)<<6)|(4<<16));
+          }
+        }
+        for(let df=-1;df<=1;df+=2){
+          const nf=f+df;
+          if(nf<0||nf>7) continue;
+          const to=one+df;
+          if(to<0||to>63) continue;
+          const tv=b[to];
+          if(tv!==0){
+            if((tv>0)!==white){
+              if((to>>3)===promoR) this.pushPromo(out,sq,to);
+              else out.push(sq|(to<<6));
+            }
+          } else if(to===this.ep){
+            out.push(sq|(to<<6)|(1<<16));
+          }
+        }
+      } else if(t===KNIGHT){
+        for(const to of KN[sq]){
+          const tv=b[to];
+          if(tv===0){ if(!captures) out.push(sq|(to<<6)); }
+          else if((tv>0)!==white) out.push(sq|(to<<6));
+        }
+      } else if(t===KING){
+        for(const to of KG[sq]){
+          const tv=b[to];
+          if(tv===0){ if(!captures) out.push(sq|(to<<6)); }
+          else if((tv>0)!==white) out.push(sq|(to<<6));
+        }
+        if(!captures && this.cr && sq===(white?4:60) && !this.isAttacked(sq,white?BLACK:WHITE)){
+          if(white){
+            if((this.cr&1) && b[5]===0 && b[6]===0 && b[7]===ROOK && !this.isAttacked(5,BLACK) && !this.isAttacked(6,BLACK)) out.push(4|(6<<6)|(2<<16));
+            if((this.cr&2) && b[1]===0 && b[2]===0 && b[3]===0 && b[0]===ROOK && !this.isAttacked(3,BLACK) && !this.isAttacked(2,BLACK)) out.push(4|(2<<6)|(2<<16));
+          } else {
+            if((this.cr&4) && b[61]===0 && b[62]===0 && b[63]===-ROOK && !this.isAttacked(61,WHITE) && !this.isAttacked(62,WHITE)) out.push(60|(62<<6)|(2<<16));
+            if((this.cr&8) && b[57]===0 && b[58]===0 && b[59]===0 && b[56]===-ROOK && !this.isAttacked(59,WHITE) && !this.isAttacked(58,WHITE)) out.push(60|(58<<6)|(2<<16));
+          }
+        }
+      } else {
+        const d0 = t===BISHOP?4:0, d1 = t===ROOK?4:8;
+        for(let d=d0;d<d1;d++){
+          for(const to of RAYS[sq][d]){
+            const tv=b[to];
+            if(tv===0){ if(!captures) out.push(sq|(to<<6)); continue; }
+            if((tv>0)!==white) out.push(sq|(to<<6));
+            break;
+          }
+        }
+      }
+    }
+    return out;
+  }
+  pushPromo(out,from,to){
+    out.push(from|(to<<6)|(QUEEN<<12));
+    out.push(from|(to<<6)|(ROOK<<12));
+    out.push(from|(to<<6)|(BISHOP<<12));
+    out.push(from|(to<<6)|(KNIGHT<<12));
+  }
+  legalMoves(){
+    const side=this.side, ms=this.gen(false), out=[];
+    for(const m of ms){ this.make(m); if(!this.inCheck(side)) out.push(m); this.unmake(); }
+    return out;
+  }
+  make(m){
+    const b=this.board, side=this.side;
+    const from=m&63, to=(m>>6)&63, promo=(m>>12)&7, flags=(m>>16)&15;
+    const piece=b[from], type=piece>0?piece:-piece;
+    const u={m:m,isNull:false,cap:0,capSq:-1,ep:this.ep,cr:this.cr,hm:this.hm,hLo:this.hLo,hHi:this.hHi};
+    this.undo.push(u);
+    if(this.ep>=0) this.xorEp(this.ep);
+    this.xorCr(this.cr);
+    let cap=b[to], capSq=-1;
+    if(flags&1){
+      capSq = side===WHITE ? to-8 : to+8;
+      cap=b[capSq];
+      this.tog(capSq,cap); b[capSq]=0;
+    } else if(cap!==0){
+      this.tog(to,cap);
+    }
+    u.cap=cap; u.capSq=capSq;
+    this.tog(from,piece); b[from]=0;
+    if(flags&2){
+      const rr=castleRooks(to), rf=rr[0], rt=rr[1];
+      const rook=b[rf];
+      this.tog(rf,rook); b[rf]=0;
+      this.tog(rt,rook); b[rt]=rook;
+    }
+    const nv = promo ? (side===WHITE ? promo : -promo) : piece;
+    this.tog(to,nv); b[to]=nv;
+    if(type===KING) this.kings[side]=to;
+    this.ep = (flags&4) ? ((from+to)>>1) : -1;
+    if(this.ep>=0) this.xorEp(this.ep);
+    this.cr &= CASTLE_MASK[from] & CASTLE_MASK[to];
+    this.xorCr(this.cr);
+    this.hm = (type===PAWN || cap!==0) ? 0 : this.hm+1;
+    this.side^=1; this.hLo^=ZL[792]; this.hHi^=ZH[792];
+    this.keys.push(this.key());
+  }
+  unmake(){
+    const u=this.undo.pop(); this.keys.pop();
+    this.side^=1;
+    const side=this.side;
+    if(!u.isNull){
+      const m=u.m, b=this.board;
+      const from=m&63, to=(m>>6)&63, promo=(m>>12)&7, flags=(m>>16)&15;
+      const moved=b[to];
+      const piece = promo ? (side===WHITE ? PAWN : -PAWN) : moved;
+      if(Math.abs(piece)===KING) this.kings[side]=from;
+      b[from]=piece; b[to]=0;
+      if(flags&2){
+        const rr=castleRooks(to), rf=rr[0], rt=rr[1];
+        const rook=b[rt]; b[rt]=0; b[rf]=rook;
+      }
+      if(flags&1) b[u.capSq]=u.cap; else b[to]=u.cap;
+    }
+    this.ep=u.ep; this.cr=u.cr; this.hm=u.hm; this.hLo=u.hLo; this.hHi=u.hHi;
+  }
+  makeNull(){
+    this.undo.push({m:0,isNull:true,cap:0,capSq:-1,ep:this.ep,cr:this.cr,hm:this.hm,hLo:this.hLo,hHi:this.hHi});
+    if(this.ep>=0){ this.xorEp(this.ep); this.ep=-1; }
+    this.hm++;
+    this.side^=1; this.hLo^=ZL[792]; this.hHi^=ZH[792];
+    this.keys.push(this.key());
+  }
+  priorOccurrences(){
+    const n=this.keys.length, k=this.keys[n-1];
+    const lim=Math.max(0,n-1-this.hm);
+    let c=0;
+    for(let i=n-2;i>=lim;i--) if(this.keys[i]===k) c++;
+    return c;
+  }
+  isInsufficient(){
+    let minors=0;
+    for(let sq=0;sq<64;sq++){
+      const v=this.board[sq]; if(!v) continue;
+      const t=v>0?v:-v;
+      if(t===PAWN||t===ROOK||t===QUEEN) return false;
+      if(t===KNIGHT||t===BISHOP) minors++;
+    }
+    return minors<=1;
+  }
+  hasNonPawn(side){
+    const s=side===WHITE?1:-1;
+    for(let sq=0;sq<64;sq++){
+      const v=this.board[sq]*s;
+      if(v>0 && v!==PAWN && v!==KING) return true;
+    }
+    return false;
+  }
+}
+
+// ---------- Evaluation ----------
+const MAT=[0,100,320,330,500,900,0];
+const PHASE=[0,0,1,1,2,4,0];
+const PST_P=[0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0];
+const PST_N=[-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50];
+const PST_B=[-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20];
+const PST_R=[0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0];
+const PST_Q=[-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20];
+const PST_K_MG=[-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20];
+const PST_K_EG=[-50,-40,-30,-20,-20,-30,-40,-50, -30,-20,-10,0,0,-10,-20,-30, -30,-10,20,30,30,20,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,20,30,30,20,-10,-30, -30,-30,0,0,0,0,-30,-30, -50,-30,-30,-30,-30,-30,-30,-50];
+const PST=[null,PST_P,PST_N,PST_B,PST_R,PST_Q,PST_K_MG];
+const PASS=[0,5,10,20,35,60,100,0];
+const KATT=[0,0,2,2,3,5,0];       // king-attack weight per attacking piece type
+const TEMPO=12;
+const mark=new Uint8Array(64);
+const EV_WP=new Int8Array(8), EV_BP=new Int8Array(8);
+
+function mopUp(p,w){
+  // bonus for driving the losing king to the edge and bringing our king close (returned from white's view)
+  const ek=p.kings[w^1], ok=p.kings[w];
+  const er=ek>>3, ef=ek&7, orr=ok>>3, of=ok&7;
+  const cd=Math.max(Math.abs(er-3.5),Math.abs(ef-3.5));
+  const kd=Math.max(Math.abs(er-orr),Math.abs(ef-of));
+  const sc=cd*10+(14-kd)*4;
+  return w===WHITE?sc:-sc;
+}
+
+function evaluate(p){
+  const b=p.board;
+  const wp=EV_WP.fill(0), bp=EV_BP.fill(0);
+  let mg=0, eg=0, ph=0, bishW=0, bishB=0, npW=0, npB=0;
+
+  // material and piece-square tables
+  for(let sq=0;sq<64;sq++){
+    const v=b[sq]; if(v===0) continue;
+    const t=v>0?v:-v, s=v>0?1:-1, idx=v>0?(sq^56):sq;
+    if(t===PAWN){ if(s>0) wp[sq&7]++; else bp[sq&7]++; }
+    else if(t===BISHOP){ if(s>0) bishW++; else bishB++; }
+    if(t!==PAWN && t!==KING){ if(s>0) npW++; else npB++; }
+    ph+=PHASE[t];
+    mg+=s*(MAT[t]+PST[t][idx]);
+    eg+=s*(MAT[t]+(t===KING?PST_K_EG[idx]:PST[t][idx]));
+  }
+
+  // mobility: squares each minor/major piece can move to (own pieces excluded)
+  for(let sq=0;sq<64;sq++){
+    const v=b[sq]; if(v===0) continue;
+    const t=v>0?v:-v; if(t===PAWN||t===KING) continue;
+    const s=v>0?1:-1, own=v>0;
+    let n=0;
+    if(t===KNIGHT){
+      for(const to of KN[sq]){ const tv=b[to]; if(tv===0 || (tv>0)!==own) n++; }
+      mg+=s*(n-4)*4; eg+=s*(n-4)*4;
+    } else {
+      const d0 = t===BISHOP?4:0, d1 = t===ROOK?4:8;
+      for(let d=d0;d<d1;d++){
+        for(const to of RAYS[sq][d]){
+          const tv=b[to];
+          if(tv===0){ n++; continue; }
+          if((tv>0)!==own) n++;
+          break;
+        }
+      }
+      if(t===BISHOP){ mg+=s*(n-6)*4; eg+=s*(n-6)*5; }
+      else if(t===ROOK){ mg+=s*(n-7)*2; eg+=s*(n-7)*4; }
+      else { mg+=s*(n-13); eg+=s*(n-13)*2; }
+    }
+  }
+
+  // pawn structure, rooks on open files and on the seventh rank
+  for(let sq=0;sq<64;sq++){
+    const v=b[sq]; if(v===0) continue;
+    const t=v>0?v:-v;
+    if(t!==PAWN && t!==ROOK) continue;
+    const s=v>0?1:-1, f=sq&7, r=sq>>3;
+    const own=s>0?wp:bp, opp=s>0?bp:wp;
+    if(t===PAWN){
+      if(own[f]>1){ mg-=s*10; eg-=s*20; }
+      const adj=(f>0?own[f-1]:0)+(f<7?own[f+1]:0);
+      if(adj===0){ mg-=s*12; eg-=s*10; }
+      let passed=true;
+      for(let ff=Math.max(0,f-1); ff<=Math.min(7,f+1) && passed; ff++){
+        if(s>0){ for(let rr=r+1;rr<8;rr++) if(b[rr*8+ff]===-PAWN){ passed=false; break; } }
+        else { for(let rr=r-1;rr>=0;rr--) if(b[rr*8+ff]===PAWN){ passed=false; break; } }
+      }
+      if(passed){ const rel=s>0?r:7-r; mg+=s*(PASS[rel]>>1); eg+=s*PASS[rel]*2; }
+    } else {
+      if(own[f]===0) mg+=s*(opp[f]===0?20:10);
+      const seventh = s>0 ? 6 : 1;
+      if(r===seventh){ mg+=s*10; eg+=s*20; }
+    }
+  }
+
+  if(bishW>=2){ mg+=30; eg+=40; }
+  if(bishB>=2){ mg-=30; eg-=40; }
+
+  // king safety: pawn shield, and pressure from enemy pieces near the king
+  for(let side=0;side<2;side++){
+    const s=side===0?1:-1, k=p.kings[side], kr=k>>3, kf=k&7, pawn=side===0?PAWN:-PAWN;
+    if(side===0 ? kr<=1 : kr>=6){
+      let cnt=0;
+      for(let ff=Math.max(0,kf-1); ff<=Math.min(7,kf+1); ff++){
+        for(let d=1;d<=2;d++){
+          const rr=kr+s*d;
+          if(rr<0||rr>7) continue;
+          if(b[rr*8+ff]===pawn) cnt++;
+        }
+      }
+      mg+=s*(cnt*8-24);
+    }
+    mark[k]=1; for(const t of KG[k]) mark[t]=1;
+    let att=0, aw=0;
+    for(let sq=0;sq<64;sq++){
+      const v=b[sq]; if(!v) continue;
+      const t=v>0?v:-v;
+      if(t<KNIGHT || t===KING) continue;
+      if((v>0)===(side===0)) continue;
+      let hit=false;
+      if(t===KNIGHT){ for(const to of KN[sq]) if(mark[to]){ hit=true; break; } }
+      else {
+        const d0=t===BISHOP?4:0, d1=t===ROOK?4:8;
+        outer: for(let d=d0;d<d1;d++){
+          for(const to of RAYS[sq][d]){
+            if(mark[to]){ hit=true; break outer; }
+            if(b[to]!==0) break;
+          }
+        }
+      }
+      if(hit){ att++; aw+=KATT[t]; }
+    }
+    mark[k]=0; for(const t of KG[k]) mark[t]=0;
+    if(att>=2){ mg-=s*Math.min(120,(aw*aw)>>1); }
+  }
+
+  // endgame: drive a lone enemy king to the edge
+  let wpc=0, bpc=0;
+  for(let i=0;i<8;i++){ wpc+=wp[i]; bpc+=bp[i]; }
+  if(npB===0 && bpc===0 && npW>0) eg+=mopUp(p,WHITE);
+  else if(npW===0 && wpc===0 && npB>0) eg+=mopUp(p,BLACK);
+
+  const phase=Math.min(24,ph);
+  const score=((mg*phase)+(eg*(24-phase)))/24;
+  const sc=score|0;
+  return (p.side===WHITE? sc : -sc)+TEMPO;
+}
+
+// ---------- Opening book ----------
+// Lines are UCI move sequences from the start position. Each line is checked against the
+// legal-move generator when the book is built, so an illegal move cannot enter the book.
+// Moves that appear in more lines get a higher weight, so the engine prefers mainstream choices.
+const BOOK_LINES=[
+  // Black vs 1.e4 : Sicilian
+  'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 f1e2 e7e5 d4b3 f8e7 e1g1 e8g8',
+  'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 c1g5 e7e6 f2f4 d8b6',
+  'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 g7g6 c1e3 f8g7 f2f3 e8g8 d1d2 b8c6 e1c1',
+  'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 g7g6',
+  'e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 e7e5 d4b5 d7d6 c1g5 a7a6',
+  'e2e4 c7c5 g1f3 b8c6 f1b5 g7g6 e1g1 f8g7 f1e1 g8f6 c2c3 e7e5',
+  'e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 a7a6 c2c4 g8f6 b1c3 d8c7',
+  'e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 b8c6 b1c3 d7d6 f1e2 g8f6 e1g1 f8e7',
+  'e2e4 c7c5 c2c3 d7d5 e4d5 d8d5 d2d4 g8f6 g1f3 c8g4',
+  'e2e4 c7c5 g1e2 b8c6 b1c3 g8f6 g2g3 e7e5',
+  'e2e4 c7c5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7 d2d3 d7d6 g1e2 g8f6',
+  'e2e4 c7c5 d2d4 c5d4 c2c3 d4c3 b1c3 b8c6 g1f3 d7d6 f1c4 g8f6 e4e5 f6d5',
+  // Black vs 1.e4 : French
+  'e2e4 e7e6 d2d4 d7d5 b1c3 f8b4 e4e5 c7c5 a2a3 b4c3 b2c3 g8e7 d1g4 d8c7',
+  'e2e4 e7e6 d2d4 d7d5 b1d2 c7c5 e4d5 e6d5 g1f3 b8c6 f1b5 c8d7 b5c6 d7c6 e1g1 g8f6',
+  'e2e4 e7e6 d2d4 d7d5 e4e5 c7c5 c2c3 b8c6 g1f3 d8b6 f1d3 c8d7 e1g1 g8e7',
+  'e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7 f2f4 c7c5 g1f3 b8c6 d1d2 c5d4',
+  'e2e4 e7e6 d2d4 d7d5 e4d5 e6d5 f1d3 g8f6 g1f3 c7c5 e1g1 b8c6 c2c3 f8d6',
+  'e2e4 e7e6 d2d4 d7d5 b1c3 f8b4 e4e5 c7c5',
+  // Black vs 1.e4 : Caro-Kann and Scandinavian
+  'e2e4 c7c6 d2d4 d7d5 e4e5 c8f5 g1f3 e7e6 f1e2 c6c5 e1g1 b8c6 c2c3 d8b6',
+  'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5 e4g3 f5g6 h2h4 h7h6 g1f3 b8d7 h4h5 g6h7 f1d3',
+  'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 g8f6 e4g3 c8g4 c2c3 e7e6 d1b3 b8d7',
+  'e2e4 c7c6 g1f3 d7d5 b1c3 d5e4 c3e4 g8f6 e4g3 c8g4 c2c4 e7e6',
+  'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6 g1f3 c7c6 f1c4 c8f5',
+  'e2e4 d7d5 e4d5 g8f6 c2c4 f6d5 g1f3 g7g6 d2d4 f8g7 b1c3 d5b6',
+  // Black vs 1.e4 : Alekhine, Pirc, open games
+  'e2e4 g8f6 e4e5 f6d5 d2d4 d7d6 g1f3 c8g4 f1e2 e7e6 e1g1 b8c6 c1e3',
+  'e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 f2f4 f8g7 g1f3 e8g8 f1d3 b8c6 e1g1',
+  'e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 f2f4 f8g7 g1f3 e8g8 f1c4 c7c5 c1e3 b8c6',
+  'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d4 e5d4 c3d4 c5b4 b1c3 d7d6',
+  'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5',
+  'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5 f6d5 g5f7 e8f7 d1f3 f7e6',
+  'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8 h2h3 c6b8 d2d4 b8d7',
+  'e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 d2d4 e4d6 b5c6 d7c6 d4e5 d6f5 d1d8 e8d8',
+  'e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 f8c5 d4b3 c5b6 c1e3 d7d6',
+  'e2e4 e7e5 g1f3 d7d6 d2d4 g8f6 b1c3 b8d7 f1c4 f8e7 e1g1 e8g8',
+  'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5 f1d3 f8e7 e1g1 b8c6',
+  'e2e4 e7e5 f2f4 e5f4 g1f3 g8f6 e4e5 f6g4 d2d4 f8c5 c2c3 d7d5',
+  'e2e4 e7e5 b1c3 g8f6 f2f4 d7d5 e4d5 f6d5 g1f3 b8c6 f1c4 d5b6 c4b3',
+  // Black vs 1.d4 : Queen's Gambit, Slav, Semi-Slav, Catalan
+  'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8',
+  'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6',
+  'd2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 e7e6 c1g5 h7h6 g5h4 d8b6',
+  'd2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4 a2a4 c8f5 e2e3 e7e6 f1c4 f8b4',
+  'd2d4 d7d5 c2c4 c7c6 g1f3 g8f6 e2e3 c8f5 b1c3 e7e6 f1d3 f5d3 d1d3',
+  'd2d4 d7d5 g1f3 g8f6 c1f4 e7e6 e2e3 c7c5 c2c3 b8c6 f1d3 f8d6',
+  'd2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8 f1d3 d7d5 g1f3 c7c5 e1g1 b8c6',
+  'd2d4 g8f6 c2c4 e7e6 g1f3 b7b6 g2g3 c8b7 f1g2 f8e7 e1g1 e8g8 b1c3 f6e4',
+  'd2d4 g8f6 c2c4 e7e6 g2g3 d7d5 f1g2 d5c4 g1f3 f8e7 e1g1 e8g8 d1c2 b7b5',
+  'd2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8 f1e2 e7e5 e1g1 b8c6 d4d5 c6e7',
+  // Black vs 1.d4 : Grunfeld, Benoni, Benko, Dutch, London, Trompowsky, Modern
+  'd2d4 g8f6 c2c4 g7g6 b1c3 d7d5 c4d5 f6d5 e2e4 d5c3 b2c3 f8g7 g1f3 c7c5 f1e2 b8c6',
+  'd2d4 g8f6 c2c4 c7c5 d4d5 e7e6 b1c3 e6d5 c4d5 d7d6 e2e4 g7g6 f1d3 f8g7 g1f3 e8g8',
+  'd2d4 g8f6 c2c4 c7c5 d4d5 b7b5 c4b5 a7a6 b5a6 c8a6',
+  'd2d4 f7f5 g2g3 g8f6 f1g2 e7e6 g1f3 f8e7 e1g1 e8g8 c2c4 d7d6 b1c3 c7c6',
+  'd2d4 f7f5 c2c4 g8f6 g2g3 e7e6 f1g2 f8e7 g1f3 e8g8 e1g1 d7d5 b1c3 c7c6',
+  'd2d4 g8f6 g1f3 e7e6 c1f4 d7d5 e2e3 c7c5 c2c3 b8c6 f1d3 f8d6',
+  'd2d4 g8f6 c1g5 e7e6 e2e4 h7h6 g5h4 d7d5',
+  'd2d4 g8f6 c2c4 g7g6 g1f3 f8g7 g2g3 e8g8 f1g2 d7d6 e1g1 c7c5',
+  // Black vs 1.c4, 1.Nf3, 1.b3, 1.f4
+  'g1f3 d7d5 g2g3 g8f6 f1g2 c7c6 e1g1 c8f5 b2b3 e7e6 c1b2 f8e7 c2c4 e8g8',
+  'g1f3 g8f6 c2c4 g7g6 b1c3 f8g7 g2g3 e8g8 f1g2 d7d6 e1g1 c7c5 d2d3 b8c6',
+  'g1f3 d7d5 c2c4 e7e6 b1c3 g8f6 d2d4 f8e7 c1g5 e8g8 e2e3 h7h6',
+  'c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 g2g3 d7d5 c4d5 f6d5 f1g2 f8e7 e1g1 e8g8 d2d4 e5d4 f3d4',
+  'c2c4 c7c5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7 g1f3 g8f6 e1g1 e8g8 d2d3 d7d6',
+  'c2c4 e7e6 b1c3 f8b4 e2e3 g8f6 f1d3 e8g8 g1e2 d7d5 a2a3 b4c3 e2c3',
+  'b2b3 e7e5 c1b2 b8c6 e2e3 d7d5 f1b5 c8d7',
+  'f2f4 d7d5 g1f3 g8f6 e2e3 e7e6 f1e2 c7c5',
+  // Original book lines
+  'e2e4 e7e6 d2d4 d7d5 b1c3 f8b4',
+  'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4'
+];
+const BOOK=new Map();   // position key -> Map(move -> weight)
+function uciToMove(p,s){
+  const from=(s.charCodeAt(0)-97)+(s.charCodeAt(1)-49)*8;
+  const to=(s.charCodeAt(2)-97)+(s.charCodeAt(3)-49)*8;
+  const promo = s.length>4 ? {q:QUEEN,r:ROOK,b:BISHOP,n:KNIGHT}[s[4]] || 0 : 0;
+  for(const m of p.legalMoves()){
+    if((m&63)===from && ((m>>6)&63)===to && ((m>>12)&7)===promo) return m;
+  }
+  return 0;
+}
+function buildBook(){
+  for(const line of BOOK_LINES){
+    const p=new Position(); p.setFen(START_FEN);
+    for(const u of line.split(' ')){
+      const m=uciToMove(p,u); if(!m) break;
+      const k=p.key();
+      if(!BOOK.has(k)) BOOK.set(k,new Map());
+      const e=BOOK.get(k); e.set(m,(e.get(m)||0)+1);
+      p.make(m);
+    }
+  }
+}
+buildBook();
+function bookMove(p){
+  const e=BOOK.get(p.key());
+  if(!e || !e.size) return 0;
+  let tot=0; for(const w of e.values()) tot+=w;
+  let r=Math.random()*tot;
+  for(const [m,w] of e){ r-=w; if(r<0) return m; }
+  return e.keys().next().value;
+}
+
+// ---------- Search ----------
+function scoreToTT(s,ply){ return s>MATE_BOUND ? s+ply : (s<-MATE_BOUND ? s-ply : s); }
+function scoreFromTT(s,ply){ return s>MATE_BOUND ? s-ply : (s<-MATE_BOUND ? s+ply : s); }
+function storeTT(lo,hi,d,f,s,m){
+  const i=lo&TT_MASK;
+  TT_LO[i]=lo; TT_HI[i]=hi; TT_D[i]=d; TT_F[i]=f; TT_S[i]=s; TT_M[i]=m;
+}
+function orderScores(p,moves,ttMove,ply){
+  const sc=new Int32Array(moves.length), b=p.board, kp=Math.min(ply,MAXPLY-1);
+  for(let i=0;i<moves.length;i++){
+    const m=moves[i], from=m&63, to=(m>>6)&63, promo=(m>>12)&7, flags=(m>>16)&15;
+    const tv=b[to];
+    if(m===ttMove) sc[i]=3000000;
+    else if(tv!==0 || (flags&1)){
+      const victim = tv!==0 ? (tv>0?tv:-tv) : PAWN;
+      const att=Math.abs(b[from]);
+      sc[i]=1000000+victim*16-att+(promo?800000:0);
+    }
+    else if(promo) sc[i]=900000+promo;
+    else if(m===KILL0[kp]) sc[i]=800000;
+    else if(m===KILL1[kp]) sc[i]=790000;
+    else sc[i]=HIST[from*64+to];
+  }
+  return sc;
+}
+function pickBest(moves,sc,i){
+  let bi=i;
+  for(let j=i+1;j<moves.length;j++) if(sc[j]>sc[bi]) bi=j;
+  if(bi!==i){
+    const tm=moves[i]; moves[i]=moves[bi]; moves[bi]=tm;
+    const ts=sc[i]; sc[i]=sc[bi]; sc[bi]=ts;
+  }
+}
+
+// Static exchange evaluation: material outcome of the capture sequence started by move m
+function see(p,m){
+  const to=(m>>6)&63, flags=(m>>16)&15, promo=(m>>12)&7;
+  const stack=[ (flags&1) ? MAT[PAWN] : MAT[Math.abs(p.board[to])] ];
+  let onSq = promo ? MAT[promo] : MAT[Math.abs(p.board[m&63])];
+  p.make(m);
+  let made=1;
+  for(;;){
+    const side=p.side;
+    const cands=p.gen(true);
+    let best=0, bestT=INF;
+    for(const c of cands){
+      if(((c>>6)&63)!==to) continue;
+      const t=Math.abs(p.board[c&63]);
+      if(t<bestT){ bestT=t; best=c; }
+    }
+    if(!best) break;
+    p.make(best);
+    if(p.inCheck(side)){ p.unmake(); break; }
+    made++;
+    stack.push(onSq);
+    onSq=MAT[bestT];
+  }
+  for(let k=0;k<made;k++) p.unmake();
+  let s=0;
+  for(let i=stack.length-1;i>=1;i--) s=Math.max(0,stack[i]-s);
+  return stack[0]-s;
+}
+
+function qsearch(p,alpha,beta,ply){
+  if(stopFlag) return 0;
+  if((++nodes & 1023)===0 && Date.now()>deadline){ stopFlag=true; return 0; }
+  const stand=evaluate(p);
+  if(ply>=MAXPLY-2) return stand;
+  if(stand>=beta) return stand;
+  if(stand>alpha) alpha=stand;
+  const side=p.side;
+  const moves=p.gen(true);
+  const sc=orderScores(p,moves,0,ply);
+  for(let i=0;i<moves.length;i++){
+    pickBest(moves,sc,i);
+    const m=moves[i], to=(m>>6)&63, promo=(m>>12)&7, flags=(m>>16)&15;
+    // delta pruning: a capture that cannot lift the score to alpha is skipped
+    if(!promo){
+      const tv=p.board[to];
+      const gain = tv!==0 ? MAT[Math.abs(tv)] : ((flags&1)?PAWN*100:0);
+      if(stand+gain+200<=alpha) continue;
+      if(see(p,m)<0) continue;
+
+    }
+    p.make(m);
+    if(p.inCheck(side)){ p.unmake(); continue; }
+    const s=-qsearch(p,-beta,-alpha,ply+1);
+    p.unmake();
+    if(stopFlag) return 0;
+    if(s>=beta) return s;
+    if(s>alpha) alpha=s;
+  }
+  return alpha;
+}
+
+function negamax(p,depth,alpha,beta,ply,canNull){
+  if(stopFlag) return 0;
+  if((++nodes & 1023)===0 && Date.now()>deadline){ stopFlag=true; return 0; }
+  if(ply>=MAXPLY-2) return evaluate(p);
+  if(ply>0){
+    if(p.hm>=100 || p.isInsufficient() || p.priorOccurrences()>0) return 0;
+    if(alpha<-MATE+ply) alpha=-MATE+ply;
+    if(beta>MATE-ply-1) beta=MATE-ply-1;
+    if(alpha>=beta) return alpha;
+  }
+  const side=p.side;
+  const inCheck=p.inCheck(side);
+  if(inCheck) depth++;
+  if(depth<=0) return qsearch(p,alpha,beta,ply);
+
+  const lo=p.hLo, hi=p.hHi, ti=lo&TT_MASK;
+  let ttMove=0;
+  if(TT_LO[ti]===lo && TT_HI[ti]===hi){
+    ttMove=TT_M[ti];
+    if(ply>0 && TT_D[ti]>=depth){
+      const s=scoreFromTT(TT_S[ti],ply), f=TT_F[ti];
+      if(f===EXACT || (f===LOWER && s>=beta) || (f===UPPER && s<=alpha)) return s;
+    }
+  }
+
+  const staticEv = (!inCheck && depth<=3 && ply>0 && Math.abs(beta)<MATE_BOUND) ? evaluate(p) : 0;
+
+  // null-move pruning
+  if(!inCheck && ply>0 && depth>=3 && beta<MATE_BOUND && p.hasNonPawn(side) && staticEv>=beta){
+    p.makeNull();
+    const s=-negamax(p,depth-3-(depth>=7?1:0),-beta,-beta+1,ply+1,false);
+    p.unmake();
+    if(stopFlag) return 0;
+    if(s>=beta) return s>MATE_BOUND ? beta : s;
+  }
+
+  // futility: quiet moves at shallow depth that cannot reach alpha are skipped
+  const futile = !inCheck && ply>0 && depth<=2 && Math.abs(alpha)<MATE_BOUND && staticEv+(depth===1?150:300)<=alpha;
+
+  const moves=p.gen(false);
+  const sc=orderScores(p,moves,ttMove,ply);
+  const kp=Math.min(ply,MAXPLY-1);
+  const alpha0=alpha;
+  let best=-INF, bestMove=0, legal=0;
+  for(let i=0;i<moves.length;i++){
+    pickBest(moves,sc,i);
+    const m=moves[i];
+    const from=m&63, to=(m>>6)&63, flags=(m>>16)&15, promo=(m>>12)&7;
+    const isCap = p.board[to]!==0 || (flags&1)!==0;
+    const quiet = !isCap && !promo;
+    if(futile && quiet && legal>0) continue;
+
+    p.make(m);
+    if(p.inCheck(side)){ p.unmake(); continue; }
+    legal++;
+    let s;
+    if(legal===1){
+      s=-negamax(p,depth-1,-beta,-alpha,ply+1,true);
+    } else {
+      let red=0;
+      if(depth>=3 && i>=3 && quiet && !inCheck){
+        red = i>=6 ? 2 : 1;
+        if(red>depth-2) red=depth-2;
+      }
+      s=-negamax(p,depth-1-red,-alpha-1,-alpha,ply+1,true);
+      if(s>alpha && (red>0 || s<beta)) s=-negamax(p,depth-1,-beta,-alpha,ply+1,true);
+    }
+    p.unmake();
+    if(stopFlag) return 0;
+    if(s>best){ best=s; bestMove=m; if(ply===0) rootBest=m; }
+    if(s>alpha){
+      alpha=s;
+      if(alpha>=beta){
+        if(quiet){
+          if(KILL0[kp]!==m){ KILL1[kp]=KILL0[kp]; KILL0[kp]=m; }
+          const hx=from*64+to;
+          HIST[hx]+=depth*depth;
+          if(HIST[hx]>600000) for(let k=0;k<HIST.length;k++) HIST[k]>>=1;
+        }
+        storeTT(lo,hi,depth,LOWER,scoreToTT(s,ply),m);
+        return s;
+      }
+    }
+  }
+  if(legal===0) return inCheck ? -MATE+ply : 0;
+  storeTT(lo,hi,depth,best>alpha0?EXACT:UPPER,scoreToTT(best,ply),bestMove);
+  return best;
+}
+
+function think(p,timeMs,maxDepth,opts){
+  opts=opts||{};
+  if(opts.book!==false){ const bm=bookMove(p); if(bm) return {move:bm, score:0, depth:0, nodes:0, book:true}; }
+  const start=Date.now();
+  deadline=start+timeMs; stopFlag=false; nodes=0;
+  KILL0.fill(0); KILL1.fill(0);
+  for(let i=0;i<HIST.length;i++) HIST[i]>>=2;
+  let bestMove=0, bestScore=0, done=0, prev=0;
+  for(let d=1; d<=maxDepth; d++){
+    // aspiration window around the previous iteration's score
+    let a=-INF, b=INF;
+    if(d>=5){ a=prev-40; b=prev+40; }
+    let s;
+    while(true){
+      rootBest=0;
+      s=negamax(p,d,a,b,0,true);
+      if(stopFlag) break;
+      if(s<=a && a>-INF){ a=-INF; continue; }
+      if(s>=b && b<INF){ b=INF; continue; }
+      break;
+    }
+    if(stopFlag) break;
+    if(rootBest) bestMove=rootBest;
+    bestScore=s; prev=s; done=d;
+    if(Math.abs(s)>MATE_BOUND && d>=(MATE-Math.abs(s))) break;
+    // soft time limit: do not start a new iteration once most of the budget is used
+    if(Date.now()-start > timeMs*0.6) break;
+  }
+  if(!bestMove){
+    const ls=p.legalMoves();
+    if(ls.length) bestMove=ls[0];
+  }
+  return {move:bestMove, score:bestScore, depth:done, nodes:nodes};
+}
+
+function perft(p,d){
+  if(d===0) return 1;
+  let n=0;
+  const side=p.side;
+  const ms=p.gen(false);
+  for(const m of ms){
+    p.make(m);
+    if(!p.inCheck(side)) n+=perft(p,d-1);
+    p.unmake();
+  }
+  return n;
+}
+
+</script>
+
+<!-- WEBASSEMBLY SEARCH: compiled C port of the same search (base64). Book and UI stay in JS. -->
+<script id="wasm-b64" type="text/plain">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gICAAEUNABCKgICAAAwBCyAXQQAgBGsgFhCMgICAACEAEIqAgIAAAkBBAC0AiJeAgABFDQBBACADNgKgp4GCAEEADwsCQEEAIABrIgAgAUgNAEEAIAM2AqCngYIAIAAPCyAEIAAgBCAAShshBAsgFEEDaiEUIBtBBGohGyANIApHDQALC0EAIAM2AqCngYIAIAQL9QIBBH9BAEEAKAK8p4GCACIAQQFqNgK8p4GCACAAQSRsIgBBuJCFggBqQoCAgIBwNwIAIABBsJCFggBqQoCAgIAQNwIAIABBwJCFggBqQQAoApSQg4IAIgE2AgAgAEHEkIWCAGpBACgCkJCDggA2AgAgAEHIkIWCAGpBACgCmJCDggAiAjYCACAAQcyQhYIAakEAKAKgkIWCACIDNgIAIABB0JCFggBqQQAoAqSQhYIAIgA2AgACQCABQQBIDQBBAEF/NgKUkIOCACABQQJ0QRxxIgFBgNmBggBqKAIAIABzIQAgAUGQwIGCAGooAgAgA3MhAwtBACACQQFqNgKYkIOCAEEAQQAoAqSngYIAQQFzNgKkp4GCAEEAIANBACgCsMCBggBzIgM2AqCQhYIAQQAgAEEAKAKg2YGCAHMiADYCpJCFggBBAEEAKALAp4GCACIBQQFqNgLAp4GCACABQQN0QaCQg4IAaiAArUIahiADrYQ3AwALCwBBACgCqKeBggALCwBBACgCrKeBggALCwBBACgCsKeBggALCgAgABCSgICAAAvDAQEGfwJAIAANAEEBDwtBAEEAKAKgp4GCACIBQcACajYCoKeBggBBACECAkBBACABQQJ0QaCngYAAaiIDEIiAgIAAIgRBAUgNACAAQX9qIQVBACECQQAoAqSngYIAIgZBAXMhACAGQQJ0QbSngYIAaiEGA0AgAygCABCFgICAAAJAIAYoAgAgABCJgICAAA0AIAUQkoCAgAAgAmohAgsgA0EEaiEDEIqAgIAAIARBf2oiBA0ACwtBACABNgKgp4GCACACCxkAQQAoArSngYIAQegHbEEAKAK4p4GCAGoLGgBBACgCvKeBggBBoI0GbEEAKALAp4GCAGoLC44PAgBBgAgL/A7O////2P///+L////i////4v///+L////Y////zv///9j////s////AAAAAAAAAAAAAAAAAAAAAOz////Y////4v///wAAAAAKAAAADwAAAA8AAAAKAAAAAAAAAOL////i////BQAAAA8AAAAUAAAAFAAAAA8AAAAFAAAA4v///+L///8AAAAADwAAABQAAAAUAAAADwAAAAAAAADi////4v///wUAAAAKAAAADwAAAA8AAAAKAAAABQAAAOL////Y////7P///wAAAAAFAAAABQAAAAAAAADs////2P///87////Y////4v///+L////i////4v///9j////O////7P////b////2////9v////b////2////9v///+z////2////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9v////b///8AAAAABQAAAAoAAAAKAAAABQAAAAAAAAD2////9v///wUAAAAFAAAACgAAAAoAAAAFAAAABQAAAPb////2////AAAAAAoAAAAKAAAACgAAAAoAAAAAAAAA9v////b///8KAAAACgAAAAoAAAAKAAAACgAAAAoAAAD2////9v///wUAAAAAAAAAAAAAAAAAAAAAAAAABQAAAPb////s////9v////b////2////9v////b////2////7P///wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAUAAAD7////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+/////v///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD7////+////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPv////7////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+/////v///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD7////AAAAAAAAAAAAAAAABQAAAAUAAAAAAAAAAAAAAAAAAADs////9v////b////7////+/////b////2////7P////b///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2////9v///wAAAAAFAAAABQAAAAUAAAAFAAAAAAAAAPb////7////AAAAAAUAAAAFAAAABQAAAAUAAAAAAAAA+////wAAAAAAAAAABQAAAAUAAAAFAAAABQAAAAAAAAD7////9v///wUAAAAFAAAABQAAAAUAAAAFAAAAAAAAAPb////2////AAAAAAUAAAAAAAAAAAAAAAAAAAAAAAAA9v///+z////2////9v////v////7////9v////b////s////4v///9j////Y////zv///87////Y////2P///+L////i////2P///9j////O////zv///9j////Y////4v///+L////Y////2P///87////O////2P///9j////i////4v///9j////Y////zv///87////Y////2P///+L////s////4v///+L////Y////2P///+L////i////7P////b////s////7P///+z////s////7P///+z////2////FAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAFAAAABQAAAAUAAAAHgAAAAoAAAAAAAAAAAAAAAoAAAAeAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMgAAADIAAAAyAAAAMgAAADIAAAAyAAAAMgAAADIAAAAKAAAACgAAABQAAAAeAAAAHgAAABQAAAAKAAAACgAAAAUAAAAFAAAACgAAABkAAAAZAAAACgAAAAUAAAAFAAAAAAAAAAAAAAAAAAAAFAAAABQAAAAAAAAAAAAAAAAAAAAFAAAA+/////b///8AAAAAAAAAAPb////7////BQAAAAUAAAAKAAAACgAAAOz////s////CgAAAAoAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAgAAAAQAAAAAAAAAAAAAAAAAAABkAAAAQAEAAEoBAAD0AQAAhAMAAAAAAAAAAAAAzv///9j////i////7P///+z////i////2P///87////i////7P////b///8AAAAAAAAAAPb////s////4v///+L////2////FAAAAB4AAAAeAAAAFAAAAPb////i////4v////b///8eAAAAKAAAACgAAAAeAAAA9v///+L////i////9v///x4AAAAoAAAAKAAAAB4AAAD2////4v///+L////2////FAAAAB4AAAAeAAAAFAAAAPb////i////4v///+L///8AAAAAAAAAAAAAAAAAAAAA4v///+L////O////4v///+L////i////4v///+L////i////zv///wAAAAAFAAAACgAAABQAAAAjAAAAPAAAAGQAAAAAAAAAAAAAAAAAAAACAAAAAgAAAAMAAAAFAAAAAAAAAABB/BYLBJH0RSUA+gEEbmFtZQAMC2VuZ2luZS53YXNtAb0BFQAGbm93X21zAQRpbml0AghzZXRTdGFydAMFcmVzZXQECXB1c2hfbW92ZQUEbWFrZQYFdGhpbmsHB25lZ2FtYXgIA2dlbgkKaXNBdHRhY2tlZAoGdW5tYWtlCwhldmFsdWF0ZQwHcXNlYXJjaA0IbWFrZU51bGwOCWdldF9zY29yZQ8JZ2V0X2RlcHRoEAlnZXRfbm9kZXMRBXBlcmZ0EgdwZXJmdF9pEwlkYmdfa2luZ3MUCGRiZ191bmRvBxIBAA9fX3N0YWNrX3BvaW50ZXIJEQIABy5yb2RhdGEBBS5kYXRhADgJcHJvZHVjZXJzAQxwcm9jZXNzZWQtYnkBDFVidW50dSBjbGFuZxExOC4xLjMgKDF1YnVudHUxKQAsD3RhcmdldF9mZWF0dXJlcwIrD211dGFibGUtZ2xvYmFscysIc2lnbi1leHQ=</script>
+
+<script>
+(function(){
+const ENGINE_SRC=document.getElementById('engine-src').textContent;
+const Eng=new Function(ENGINE_SRC+'\nreturn {Position,think,START_FEN,MATE,MATE_BOUND,WHITE,BLACK};')();
+const WASM_B64=document.getElementById('wasm-b64').textContent.trim();
+const WASM_PRE='const WASM_B64="'+WASM_B64+'";';
+// Worker code: opening book in JS, search in WebAssembly, JS search if WebAssembly fails to load.
+const GLUE=`
+let WX=null;
+async function wasmInit(){
+  if(WX) return WX;
+  try{
+    const bin=Uint8Array.from(atob(WASM_B64),c=>c.charCodeAt(0));
+    const inst=await WebAssembly.instantiate(bin,{env:{now:()=>Date.now()}});
+    inst.instance.exports.init(); WX=inst.instance.exports;
+  }catch(err){ WX=null; }
+  return WX;
+}
+self.onmessage=async function(e){
+  const d=e.data;
+  const q=new Position(); q.setFen(START_FEN); for(const m of d.moves) q.make(m);
+  const bm=bookMove(q);
+  if(bm){ self.postMessage({move:bm,score:0,depth:0,nodes:0,book:true}); return; }
+  const X=await wasmInit();
+  if(!X){ self.postMessage(think(q,d.time,d.maxDepth)); return; }
+  X.reset(); for(const m of d.moves) X.push_move(m);
+  const move=X.think(d.time,d.maxDepth);
+  self.postMessage({move:move, score:X.get_score(), depth:X.get_depth(), nodes:X.get_nodes()});
+};`;
+
+// Time control sets the per-move time budget; strength sets the maximum search depth.
+const TC={infinite:45000,classical:30000,rapid:15000,bullet:1000,hyper:1};
+const LEVELS={max:{depth:20},strong:{depth:64},medium:{depth:14},easy:{depth:3}};
+const FILES='abcdefgh';
+const LET=['','','N','B','R','Q','K'];
+const WG=['','♙','♘','♗','♖','♕','♔'];
+const BG=['','♟','♞','♝','♜','♛','♚'];
+
+const $=id=>document.getElementById(id);
+const boardEl=$('board'), statusEl=$('status'), movesEl=$('moves'), evalEl=$('eval');
+const claimBtn=$('btnClaim'), promoEl=$('promo'), promoBtns=$('promoBtns');
+const evalFill=$('evalfill'), evalTop=$('evalnum'), evalBot=$('evalnum2');
+
+let pos, moves, san, selected, thinking, gameOver, lastMove, evalCp=0, evalMate=0, evalInfo='';
+let humanSide=Eng.WHITE, engineSide=Eng.BLACK, flipped=false, gameId=0;
+let level='max', tc='classical', mateNote='', mateNoteAt=-1;
+let worker=null, workerFailed=false;
+
+function sqName(s){ return FILES[s&7]+(1+(s>>3)); }
+function sideName(s){ return s===Eng.WHITE?'White':'Black'; }
+
+function sanBase(p,m,legal){
+  const from=m&63, to=(m>>6)&63, promo=(m>>12)&7, flags=(m>>16)&15;
+  const t=Math.abs(p.board[from]);
+  if(flags&2) return to>from ? 'O-O' : 'O-O-O';
+  const cap = p.board[to]!==0 || (flags&1);
+  let s='';
+  if(t===1){
+    if(cap) s+=FILES[from&7];
+  } else {
+    s+=LET[t];
+    const others=legal.filter(x=>x!==m && ((x>>6)&63)===to && Math.abs(p.board[x&63])===t && (x&63)!==from);
+    if(others.length){
+      const sameFile=others.some(x=>(x&7)===(from&7));
+      const sameRank=others.some(x=>((x&63)>>3)===(from>>3));
+      if(!sameFile) s+=FILES[from&7];
+      else if(!sameRank) s+=String(1+(from>>3));
+      else s+=sqName(from);
+    }
+  }
+  if(cap) s+='x';
+  s+=sqName(to);
+  if(promo) s+='='+LET[promo];
+  return s;
+}
+
+function drawReason(){
+  if(pos.hm>=100) return '50-move rule';
+  const k=pos.key(); let c=0;
+  for(const x of pos.keys) if(x===k) c++;
+  return c>=3 ? 'threefold repetition' : null;
+}
+function fivefoldCount(){
+  const k=pos.key(); let c=0;
+  for(const x of pos.keys) if(x===k) c++;
+  return c;
+}
+
+// Eval conversion: the engine scores from the side to move. Convert to White's view.
+function whiteCp(scoreForEngine){
+  return engineSide===Eng.WHITE ? scoreForEngine : -scoreForEngine;
+}
+function setEvalFromEngine(res){
+  const sc=whiteCp(res.score);
+  if(Math.abs(sc)>Eng.MATE_BOUND){
+    const plies=Eng.MATE-Math.abs(sc);
+    evalMate = sc>0 ? Math.ceil(plies/2) : -Math.ceil(plies/2);
+    evalCp = sc>0 ? 100000 : -100000;
+  } else { evalMate=0; evalCp=sc; }
+  evalInfo='depth '+res.depth+' · '+res.nodes.toLocaleString()+' nodes';
+  // Mate announcement from the engine's own point of view, tied to the move count it was computed for.
+  mateNoteAt=moves.length; mateNote='';
+  if(res.score>Eng.MATE_BOUND) mateNote='SquareKnight mates in '+Math.ceil((Eng.MATE-res.score)/2);
+  else if(res.score<-Eng.MATE_BOUND) mateNote='SquareKnight is mated in '+Math.ceil((Eng.MATE+res.score)/2);
+}
+function formatEval(){
+  if(evalMate) return (evalMate>0?'+M':'-M')+Math.abs(evalMate);
+  const v=evalCp/100;
+  return (v>0?'+':'')+v.toFixed(2);
+}
+function renderEvalBar(){
+  let pct;
+  if(evalMate) pct = evalMate>0 ? 100 : 0;
+  else pct = 100/(1+Math.pow(10,-evalCp/400));
+  evalFill.style.height=pct+'%';
+  const label=formatEval();
+  if(pct>=50){ evalBot.textContent=label; evalBot.style.color='#111'; evalTop.textContent=''; }
+  else { evalTop.textContent=label; evalTop.style.color='#e8e8ea'; evalBot.textContent=''; }
+  evalTop.className='top'; evalBot.className='bot';
+}
+
+function newGame(){
+  gameId++;
+  humanSide = $('side').value==='black' ? Eng.BLACK : Eng.WHITE;
+  engineSide = humanSide^1;
+  flipped = humanSide===Eng.BLACK;
+  $('sub').textContent = 'You play '+sideName(humanSide)+' · SquareKnight plays '+sideName(engineSide);
+  pos=new Eng.Position(); pos.setFen(Eng.START_FEN);
+  moves=[]; san=[]; selected=-1; thinking=false; gameOver=null; lastMove=null;
+  evalCp=0; evalMate=0; evalInfo='';
+  promoEl.hidden=true;
+  render();
+  if(pos.side===engineSide) engineTurn();
+}
+
+function afterMove(){
+  const ls=pos.legalMoves();
+  const inChk=pos.inCheck(pos.side);
+  const last=san.length-1;
+  gameOver=null;
+  if(!ls.length){
+    if(inChk){
+      san[last]+='#';
+      gameOver={text: pos.side===humanSide ? 'Checkmate. SquareKnight wins.' : 'Checkmate. You win!'};
+    } else gameOver={text:'Stalemate. Draw.'};
+    return;
+  }
+  if(inChk) san[last]+='+';
+  if(pos.isInsufficient()) gameOver={text:'Draw by insufficient material.'};
+  else if(fivefoldCount()>=5) gameOver={text:'Draw by fivefold repetition (automatic).'};
+  else if(pos.hm>=150) gameOver={text:'Draw by the 75-move rule (automatic).'};
+}
+
+function playHuman(m){
+  const legal=pos.legalMoves();
+  const s=sanBase(pos,m,legal);
+  pos.make(m); moves.push(m); san.push(s); lastMove=m; selected=-1;
+  afterMove();
+  render();
+  if(!gameOver) engineTurn();
+}
+
+function localSearch(p){
+  const q=new Eng.Position(); q.setFen(Eng.START_FEN);
+  for(const m of p.moves) q.make(m);
+  return Eng.think(q,p.time,p.maxDepth);
+}
+function search(p){
+  return new Promise(resolve=>{
+    if(!workerFailed){
+      try{
+        if(!worker){
+          worker=new Worker(URL.createObjectURL(new Blob([WASM_PRE+ENGINE_SRC+GLUE],{type:'text/javascript'})));
+        }
+        worker.onmessage=e=>resolve(e.data);
+        worker.onerror=()=>{ workerFailed=true; worker=null; resolve(localSearch(p)); };
+        worker.postMessage(p);
+        return;
+      } catch(err){ workerFailed=true; }
+    }
+    setTimeout(()=>resolve(localSearch(p)),20);
+  });
+}
+
+function engineTurn(){
+  thinking=true; render();
+  const gid=gameId, lv=LEVELS[level];
+  search({moves:moves.slice(), time:TC[tc], maxDepth:lv.depth}).then(res=>{
+    if(gid!==gameId) return;
+    thinking=false;
+    const reason=drawReason();
+    if(reason && res.score < -150){
+      gameOver={text:'SquareKnight claims a draw ('+reason+').'};
+      render(); return;
+    }
+    const m=res.move;
+    if(!m){ render(); return; }
+    const legal=pos.legalMoves();
+    const s=sanBase(pos,m,legal);
+    pos.make(m); moves.push(m); san.push(s); lastMove=m;
+    setEvalFromEngine(res);
+    afterMove();
+    render();
+  });
+}
+
+function undo(){
+  if(thinking || !moves.length) return;
+  do {
+    pos.unmake(); moves.pop(); san.pop();
+  } while(moves.length && pos.side!==humanSide);
+  lastMove = moves.length ? moves[moves.length-1] : null;
+  selected=-1; evalCp=0; evalMate=0; evalInfo='';
+  afterMove();
+  render();
+  if(!gameOver && pos.side===engineSide) engineTurn();
+}
+
+function onSquare(sq){
+  if(thinking || gameOver || pos.side!==humanSide) return;
+  const legal=pos.legalMoves();
+  if(selected>=0){
+    const cands=legal.filter(m=>(m&63)===selected && ((m>>6)&63)===sq);
+    if(cands.length){
+      if((cands[0]>>12)&7){ showPromo(cands); return; }
+      playHuman(cands[0]); return;
+    }
+  }
+  const v=pos.board[sq];
+  const mine = humanSide===Eng.WHITE ? v>0 : v<0;
+  selected = mine ? sq : -1;
+  render();
+}
+
+function showPromo(cands){
+  promoBtns.innerHTML='';
+  const glyphs = humanSide===Eng.WHITE ? WG : BG;
+  for(const pt of [5,4,3,2]){
+    const m=cands.find(x=>((x>>12)&7)===pt);
+    if(m===undefined) continue;
+    const b=document.createElement('button');
+    b.textContent=glyphs[pt]; b.dataset.m=String(m); b.title=['','','Knight','Bishop','Rook','Queen'][pt];
+    promoBtns.appendChild(b);
+  }
+  promoEl.hidden=false;
+}
+promoEl.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  promoEl.hidden=true;
+  playHuman(+b.dataset.m);
+});
+
+function render(){
+  const legal=pos.legalMoves();
+  const inChk=pos.inCheck(pos.side);
+  const kingSq=pos.kings[pos.side];
+  const myTurn = !thinking && !gameOver && pos.side===humanSide;
+  const targets={};
+  if(myTurn && selected>=0){
+    for(const m of legal){
+      if((m&63)!==selected) continue;
+      const to=(m>>6)&63;
+      targets[to]= pos.board[to]!==0 || ((m>>16)&1)===1;
+    }
+  }
+  let html='';
+  for(let rr=0;rr<8;rr++) for(let cc=0;cc<8;cc++){
+    const rank=flipped?rr:7-rr, file=flipped?7-cc:cc, sq=rank*8+file;
+    const v=pos.board[sq];
+    let cls='sq '+(((rank+file)&1)===0?'dark':'light');
+    if(lastMove!==null && (sq===(lastMove&63) || sq===((lastMove>>6)&63))) cls+=' last';
+    if(sq===selected) cls+=' sel';
+    if(sq in targets) cls+= targets[sq] ? ' cap' : ' dot';
+    if(inChk && sq===kingSq) cls+=' check';
+    let piece='';
+    if(v){ const t=Math.abs(v); piece='<span class="p '+(v>0?'w':'b')+'">'+(v>0?WG[t]:BG[t])+'</span>'; }
+    let coord='';
+    if(cc===0) coord+='<span class="c r">'+(rank+1)+'</span>';
+    if(rr===7) coord+='<span class="c f">'+FILES[file]+'</span>';
+    html+='<div class="'+cls+'" data-sq="'+sq+'">'+coord+piece+'</div>';
+  }
+  boardEl.innerHTML=html;
+
+  let st;
+  if(gameOver) st=gameOver.text;
+  else if(thinking) st='SquareKnight is thinking…';
+  else if(pos.side===humanSide) st='Your move ('+sideName(humanSide)+')'+(inChk?' — check!':'')+(mateNote && moves.length===mateNoteAt ? ' · '+mateNote : '');
+  else st='SquareKnight to move';
+  statusEl.textContent=st;
+  evalEl.textContent = evalInfo ? 'Eval '+formatEval()+' (White’s view) · '+evalInfo : 'Eval '+formatEval()+' (White’s view)';
+  renderEvalBar();
+
+  const reason=(!gameOver && !thinking && pos.side===humanSide) ? drawReason() : null;
+  claimBtn.hidden=!reason;
+  if(reason) claimBtn.textContent='Claim draw ('+reason+')';
+
+  let mh='';
+  for(let i=0;i<san.length;i+=2) mh+='<div><span class="n">'+(i/2+1)+'.</span>'+(san[i]||'')+' '+(san[i+1]||'')+'</div>';
+  movesEl.innerHTML=mh;
+  movesEl.scrollTop=movesEl.scrollHeight;
+
+  $('btnUndo').disabled = thinking || !moves.length;
+  $('btnResign').disabled = !!gameOver || thinking;
+}
+
+boardEl.addEventListener('click',e=>{
+  const el=e.target.closest('.sq'); if(!el) return;
+  onSquare(+el.dataset.sq);
+});
+claimBtn.addEventListener('click',()=>{
+  const r=drawReason();
+  if(!r || thinking || gameOver) return;
+  if(!confirm('Claim a draw by '+r+'?')) return;
+  gameOver={text:'Draw claimed ('+r+').'};
+  render();
+});
+$('btnNew').addEventListener('click',newGame);
+$('btnUndo').addEventListener('click',undo);
+$('btnFlip').addEventListener('click',()=>{ flipped=!flipped; render(); });
+$('btnResign').addEventListener('click',()=>{
+  if(gameOver || thinking) return;
+  gameId++;
+  gameOver={text:'You resigned. SquareKnight wins.'};
+  render();
+});
+$('level').addEventListener('change',e=>{ level=e.target.value; });
+$('tc').addEventListener('change',e=>{ tc=e.target.value; });
+
+newGame();
+})();
+</script>
+</body>
+</html>
