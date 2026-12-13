@@ -1,1 +1,1 @@
-# squareknightbeta2
+# square knight beta 2
